@@ -298,7 +298,14 @@ S3_KEY_PREFIX = 'ona'
 # ---------------------------------------------------------------------------
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 CORS_ALLOWED_ORIGINS = [o for o in config('CORS_ALLOWED_ORIGINS', cast=Csv(), default='') if o]
+CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [o for o in config('CSRF_TRUSTED_ORIGINS', cast=Csv(), default='') if o]
+
+REFRESH_COOKIE_NAME = 'ona_refresh'
+REFRESH_COOKIE_PATH = '/api/v1/auth/'
+REFRESH_COOKIE_SAMESITE = 'Lax'
+REFRESH_COOKIE_DOMAIN = config('REFRESH_COOKIE_DOMAIN', default='') or None
+REFRESH_COOKIE_SECURE = config('REFRESH_COOKIE_SECURE', default=False, cast=bool)
 
 LOGGING = {
     'version': 1,

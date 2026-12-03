@@ -235,44 +235,61 @@ class BookingViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
-        booking = self.get_object()
-        if not booking.can_change:
-            return Response(
-                {'detail': 'This booking can no longer be cancelled.'},
-                status=status.HTTP_400_BAD_REQUEST,
+        booking_obj = self.get_object()
+        with transaction.atomic():
+            booking = (
+                StudioBooking.objects.select_for_update(of=('self',))
+                .select_related('room', 'engineer', 'service', 'assigned_professional')
+                .get(pk=booking_obj.pk)
             )
-        before = booking.status
-        booking.status = BookingStatus.CANCELLED
-        booking.save(update_fields=['status', 'updated_at'])
+            if not booking.can_change:
+                return Response(
+                    {'detail': 'This booking can no longer be cancelled.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            before = booking.status
+            booking.status = BookingStatus.CANCELLED
+            booking.save(update_fields=['status', 'updated_at'])
 
-        from .money import net_paid
-        paid = net_paid(booking)
-        AuditLog.record('booking.cancelled', actor=request.user, target=booking, request=request,
-                        reference=booking.reference, previous_status=before,
-                        # ONA's terms: the deposit is not refunded. Cancelled with
-                        # 48h notice (the only way a paid booking can be cancelled
-                        # here), it becomes credit for a session within 30 days;
-                        # staff apply it (QA F1).
-                        paid_pesewas=paid,
-                        credit_pesewas=paid,
-                        credit_until=(timezone.localdate()
-                                      + timedelta(days=rules().deposit_credit_days)).isoformat()
-                        if paid else None)
-        notify_booking(booking, Kind.BOOKING_CANCELLED)
+            from .money import net_paid
+            paid = net_paid(booking)
+            AuditLog.record('booking.cancelled', actor=request.user, target=booking, request=request,
+                            reference=booking.reference, previous_status=before,
+                            # ONA's terms: the deposit is not refunded. Cancelled with
+                            # 48h notice (the only way a paid booking can be cancelled
+                            # here), it becomes credit for a session within 30 days;
+                            # staff apply it (QA F1).
+                            paid_pesewas=paid,
+                            credit_pesewas=paid,
+                            credit_until=(timezone.localdate()
+                                          + timedelta(days=rules().deposit_credit_days)).isoformat()
+                            if paid else None)
+            transaction.on_commit(lambda: notify_booking(booking, Kind.BOOKING_CANCELLED))
         return Response(BookingSerializer(booking, context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=['post'])
     def reschedule(self, request, pk=None):
-        booking = self.get_object()
-        ser = BookingRescheduleSerializer(data=request.data,
-                                          context={'request': request, 'booking': booking})
-        ser.is_valid(raise_exception=True)
-        old_start = booking.start_at
-        booking.start_at = ser.validated_data['start_at']
-        booking.end_at = ser.validated_data['end_at']
+        booking_obj = self.get_object()
         try:
             with transaction.atomic():
+                booking = (
+                    StudioBooking.objects.select_for_update(of=('self',))
+                    .select_related('room', 'engineer', 'service', 'assigned_professional')
+                    .get(pk=booking_obj.pk)
+                )
+                ser = BookingRescheduleSerializer(
+                    data=request.data,
+                    context={'request': request, 'booking': booking},
+                )
+                ser.is_valid(raise_exception=True)
+                old_start = booking.start_at
+                booking.start_at = ser.validated_data['start_at']
+                booking.end_at = ser.validated_data['end_at']
                 booking.save(update_fields=['start_at', 'end_at', 'updated_at'])
+                AuditLog.record('booking.rescheduled', actor=request.user, target=booking,
+                                request=request, reference=booking.reference,
+                                from_start=old_start.isoformat(), to_start=booking.start_at.isoformat())
+                transaction.on_commit(lambda: notify_booking(booking, Kind.BOOKING_RESCHEDULED))
         except IntegrityError as exc:
             name = constraint_name(exc)
             if not name.endswith(('_room_overlap', '_engineer_overlap')):
@@ -280,10 +297,6 @@ class BookingViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
             which = 'engineer' if name.endswith('_engineer_overlap') else 'room'
             raise SlotTaken(f'That {which} was booked by someone else just now. '
                             'Please pick another time.') from exc
-        AuditLog.record('booking.rescheduled', actor=request.user, target=booking,
-                        request=request, reference=booking.reference,
-                        from_start=old_start.isoformat(), to_start=booking.start_at.isoformat())
-        notify_booking(booking, Kind.BOOKING_RESCHEDULED)
         return Response(BookingSerializer(booking, context=self.get_serializer_context()).data)
 
     def create(self, request, *args, **kwargs):
