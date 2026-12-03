@@ -10,11 +10,13 @@ moment the password changes.
 import contextlib
 import logging
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 
 from apps.notifications.dispatch import notify_account
 from apps.notifications.models import Kind
 
+from .cookies import clear_refresh_cookie, set_refresh_cookie, verify_cookie_origin
 from .tokens import email_verification_token
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
@@ -24,7 +26,9 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from core import lockout
 from core.models import AuditLog
@@ -99,11 +103,15 @@ class RegisterView(GenericAPIView):
         # is confirmed — verification gates the things that matter (booking,
         # payouts), not the ability to look around. Blocking everything until
         # an email arrives is how people abandon a signup.
-        return Response(
+        tokens = _tokens_for(user)
+        body_tokens = {'access': tokens['access']} if request.headers.get('X-Requested-With') == 'fetch' else tokens
+        response = Response(
             {'user': UserSerializer(user, context={'request': request}).data,
-             'tokens': _tokens_for(user)},
+             'tokens': body_tokens},
             status=status.HTTP_201_CREATED,
         )
+        set_refresh_cookie(response, tokens['refresh'])
+        return response
 
 
 class LoginView(GenericAPIView):
@@ -129,10 +137,47 @@ class LoginView(GenericAPIView):
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
 
-        return Response({
+        tokens = _tokens_for(user)
+        body_tokens = {'access': tokens['access']} if request.headers.get('X-Requested-With') == 'fetch' else tokens
+        response = Response({
             'user': UserSerializer(user, context={'request': request}).data,
-            'tokens': _tokens_for(user),
+            'tokens': body_tokens,
         })
+        set_refresh_cookie(response, tokens['refresh'])
+        return response
+
+
+class RefreshView(TokenRefreshView):
+    """
+    Exchange a refresh token (from JSON body or httpOnly cookie) for a fresh
+    access token and rotate the refresh token.
+    """
+
+    def post(self, request, *args, **kwargs):
+        body_refresh = request.data.get('refresh') if isinstance(request.data, dict) else None
+        cookie_refresh = request.COOKIES.get(settings.REFRESH_COOKIE_NAME)
+        from_cookie = not body_refresh and bool(cookie_refresh)
+        if from_cookie:
+            verify_cookie_origin(request)
+            data_in = {'refresh': cookie_refresh}
+        else:
+            data_in = request.data
+
+        serializer = self.get_serializer(data=data_in)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as exc:
+            raise InvalidToken(exc.args[0]) from exc
+
+        data = dict(serializer.validated_data)
+        new_refresh = data.get('refresh')
+        if from_cookie or request.headers.get('X-Requested-With') == 'fetch':
+            data.pop('refresh', None)
+
+        response = Response(data, status=status.HTTP_200_OK)
+        if new_refresh:
+            set_refresh_cookie(response, new_refresh)
+        return response
 
 
 class LogoutView(GenericAPIView):
@@ -141,23 +186,28 @@ class LogoutView(GenericAPIView):
 
     def post(self, request):
         """
-        Blacklist the refresh token.
+        Blacklist the refresh token and clear the httpOnly refresh cookie.
 
         The access token stays valid until it expires (30 minutes) — that is
-        inherent to stateless JWT. Anything needing immediate revocation must
-        check a denylist on each request, which is a cost not worth paying
-        for a booking platform.
+        inherent to stateless JWT.
         """
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        token = serializer.validated_data['refresh']
-        from .refresh_grace import forget
-        forget(token)  # the D8 reuse grace ends with the session
-        # An invalid or already-blacklisted token is not an error worth
-        # surfacing: the caller wanted to be logged out, and they are.
-        with contextlib.suppress(Exception):
-            RefreshToken(token).blacklist()
-        return Response(status=status.HTTP_205_RESET_CONTENT)
+        body_token = serializer.validated_data.get('refresh') or ''
+        cookie_token = request.COOKIES.get(settings.REFRESH_COOKIE_NAME) or ''
+        token = body_token or cookie_token
+        if not body_token and cookie_token:
+            verify_cookie_origin(request)
+        if token:
+            from .refresh_grace import forget
+            forget(token)  # the D8 reuse grace ends with the session
+            # An invalid or already-blacklisted token is not an error worth
+            # surfacing: the caller wanted to be logged out, and they are.
+            with contextlib.suppress(Exception):
+                RefreshToken(token).blacklist()
+        response = Response(status=status.HTTP_205_RESET_CONTENT)
+        clear_refresh_cookie(response)
+        return response
 
 
 class MeView(GenericAPIView):

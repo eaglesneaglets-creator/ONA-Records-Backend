@@ -64,6 +64,13 @@ if [ -z "${DATABASE_URL:-}" ]; then
     exit 1
 fi
 
+if [ -z "${REDIS_URL:-}" ]; then
+    echo "!!! REDIS_URL is not set."
+    echo "    Without Redis, Gunicorn workers fall back to per-process LocMemCache,"
+    echo "    breaking shared sign-in lockouts, JWT refresh grace, and rate limits."
+    exit 1
+fi
+
 # Wait for Postgres rather than letting `migrate` block indefinitely. Railway
 # can start the app before the database finishes provisioning, and an
 # unbounded migrate is indistinguishable from a crash to the health check.
