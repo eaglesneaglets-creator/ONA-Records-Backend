@@ -18,13 +18,20 @@ class ProfessionalAdminSerializer(serializers.ModelSerializer):
     rate_display = serializers.CharField(read_only=True)
     # Shown so staff can see the v0.2 link once it exists; never writable here.
     user = serializers.PrimaryKeyRelatedField(read_only=True)
+    account = serializers.SerializerMethodField()
 
     class Meta:
         model = Professional
         fields = ('id', 'name', 'stage_name', 'skills', 'rate_type', 'rate_pesewas',
-                  'rate_display', 'phone', 'email', 'notes', 'is_active', 'user',
+                  'rate_display', 'phone', 'email', 'notes', 'is_active', 'user', 'account',
                   'created_at', 'updated_at')
-        read_only_fields = ('id', 'user', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'user', 'account', 'created_at', 'updated_at')
+
+    def get_account(self, obj) -> str | None:
+        """None: no login yet. 'invited': linked, password not chosen. 'active': signed up."""
+        if obj.user_id is None:
+            return None
+        return 'active' if obj.user.has_usable_password() else 'invited'
 
     def validate_skills(self, value):
         if not isinstance(value, list) or not all(isinstance(s, str) for s in value):

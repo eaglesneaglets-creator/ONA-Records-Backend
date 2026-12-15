@@ -1,0 +1,15 @@
+{% autoescape off %}Hello {{ name }},
+
+ONA Records has invited you to set up your professional profile ({{ email }}).
+Add your photo, what you do and examples of your work; once ONA approves your
+profile, ONA can put you forward for work.
+
+Choose a password to sign in:
+{{ link }}
+
+The link works once and expires in a few days. If it has expired, use
+"Forgot your password?" on the sign-in page to get a new one.
+
+If you were not expecting this, you can ignore this email.
+
+ONA Records{% endautoescape %}
