@@ -1,0 +1,12 @@
+{% extends "notifications/email/layout.html" %}
+{% block preheader %}Choose a password to set up your ONA professional profile.{% endblock %}
+{% block eyebrow %}<p style="{{ s.eyebrow }}">Professionals</p>{% endblock %}
+{% block heading %}ONA Records has invited you{% endblock %}
+{% block content %}
+<p style="{{ s.p }}">Hi {{ name }}, set up your professional profile: your photo, what you do and examples of your work. Once ONA approves it, ONA can put you forward for work.</p>
+{% include "notifications/email/_rows.html" with rows=account_rows %}
+{% include "notifications/email/_button.html" with url=link label="Choose a password" %}
+<p style="{{ s.small }}">The link works once and expires in a few days. If it has expired, use “Forgot your password?” on the sign-in page. Not expecting this? You can ignore this email.</p>
+{% include "notifications/email/_fallback.html" with url=link %}
+{% endblock %}
+{% block why %}You are receiving this because ONA Records invited you to its professional network.{% endblock %}

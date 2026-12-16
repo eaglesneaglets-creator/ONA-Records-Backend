@@ -229,5 +229,11 @@ def staff_invited(user, link: str) -> Email:
                     'account_rows': [('Your sign-in email', user.email)]})
 
 
+def pro_invited(user, link: str) -> Email:
+    return _render('pro_invited', 'ONA Records has invited you to set up your profile',
+                   {'name': _name(user), 'link': link, 'email': user.email,
+                    'account_rows': [('Your sign-in email', user.email)]})
+
+
 def password_reset(user, link: str) -> Email:
     return _render('password_reset', 'Reset your password', {'name': _name(user), 'link': link})

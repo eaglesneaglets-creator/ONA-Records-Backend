@@ -13,6 +13,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 
+from apps.marketplace.claim import claim_record
 from apps.notifications.dispatch import notify_account
 from apps.notifications.models import Kind
 
@@ -278,6 +279,7 @@ class VerifyEmailView(GenericAPIView):
         if not user.is_email_verified:
             user.email_verified_at = timezone.now()
             user.save(update_fields=['email_verified_at'])
+        claim_record(user, request)
 
         return Response({'detail': 'Email address confirmed.'})
 
@@ -335,6 +337,7 @@ class PasswordResetConfirmView(GenericAPIView):
             user.email_verified_at = timezone.now()
             fields.append('email_verified_at')
         user.save(update_fields=fields)
+        claim_record(user, request)
         # The lock message says "or reset your password" — so a reset must
         # actually let them in (QA F4).
         lockout.clear(user.email)

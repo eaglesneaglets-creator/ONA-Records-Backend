@@ -33,6 +33,7 @@ class Kind(models.TextChoices):
     VERIFY_EMAIL = 'verify_email', 'Verify email address'
     PASSWORD_RESET = 'password_reset', 'Password reset'
     STAFF_INVITED = 'staff_invited', 'Added to the ONA staff console'
+    PRO_INVITED = 'pro_invited', 'Invited as a professional'
 
 
 class Channel(models.TextChoices):
