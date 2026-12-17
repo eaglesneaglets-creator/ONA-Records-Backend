@@ -1,0 +1,11 @@
+{% extends "notifications/email/layout.html" %}
+{% block preheader %}ONA needs a change to your profile before approving it.{% endblock %}
+{% block eyebrow %}<p style="{{ s.eyebrow }}">Professionals</p>{% endblock %}
+{% block heading %}One change, then send it again{% endblock %}
+{% block content %}
+<p style="{{ s.p }}">Hi {{ name }}, ONA Records looked at your professional profile and needs a change before approving it:</p>
+<p style="{{ s.p }}"><strong>{{ note }}</strong></p>
+{% include "notifications/email/_button.html" with url=link label="Update your profile" %}
+{% include "notifications/email/_fallback.html" with url=link %}
+{% endblock %}
+{% block why %}You are receiving this because you sent your profile to ONA Records for review.{% endblock %}

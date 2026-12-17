@@ -163,6 +163,13 @@ def send_account_email(user_id: str, kind: str) -> str:
         token = default_token_generator.make_token(user)
         email = messages.pro_invited(
             user, f'{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}&welcome=1')
+    elif kind == Kind.PRO_APPROVED:
+        email = messages.pro_approved(user, f'{settings.FRONTEND_URL}/pro/profile')
+    elif kind == Kind.PRO_NOT_YET:
+        # Read at send time: the note is on the record, not in the task args.
+        record = getattr(user, 'professional_record', None)
+        email = messages.pro_not_yet(user, record.review_note if record else '',
+                                     f'{settings.FRONTEND_URL}/pro/profile')
     else:
         raise ValueError(f'Unknown account email kind: {kind!r}')
     # No dedupe key for resets: asking twice is two legitimate emails. An

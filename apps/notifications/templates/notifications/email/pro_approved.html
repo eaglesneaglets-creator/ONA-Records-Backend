@@ -1,0 +1,10 @@
+{% extends "notifications/email/layout.html" %}
+{% block preheader %}Your ONA professional profile is approved.{% endblock %}
+{% block eyebrow %}<p style="{{ s.eyebrow }}">Professionals</p>{% endblock %}
+{% block heading %}You are approved{% endblock %}
+{% block content %}
+<p style="{{ s.p }}">Hi {{ name }}, ONA Records has approved your professional profile. ONA can now put you forward for work. Changes you make to your profile show straight away.</p>
+{% include "notifications/email/_button.html" with url=link label="See your profile" %}
+{% include "notifications/email/_fallback.html" with url=link %}
+{% endblock %}
+{% block why %}You are receiving this because you sent your profile to ONA Records for review.{% endblock %}

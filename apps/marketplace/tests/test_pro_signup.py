@@ -123,11 +123,13 @@ class TestInvite:
 class TestMe:
     def test_reports_link_and_approval(self, boss, kwesi, django_user_model):
         user = signup(django_user_model, email='new@x.test', verified=True)
-        assert as_user(user).get(ME).data == {'has_record': False, 'stage_name': '', 'approved': False}
+        assert as_user(user).get(ME).data == {'has_record': False, 'stage_name': '', 'submitted': False,
+                                              'approved': False}
         kwesi.user = user
         kwesi.save()
         user.approve(by=boss)
-        assert as_user(user).get(ME).data == {'has_record': True, 'stage_name': 'KweSound', 'approved': True}
+        assert as_user(user).get(ME).data == {'has_record': True, 'stage_name': 'KweSound', 'submitted': False,
+                                              'approved': True}
 
     def test_professionals_only(self, django_user_model):
         assert as_user(signup(django_user_model, role='customer')).get(ME).status_code == 403

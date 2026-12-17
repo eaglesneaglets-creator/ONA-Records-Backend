@@ -6,6 +6,8 @@ assigned to past sessions must stay resolvable from those bookings.
 Every change is written to AuditLog.
 """
 
+import uuid
+
 from django.db import transaction
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -19,8 +21,19 @@ from apps.notifications.models import Kind
 from core.models import AuditLog
 from core.permissions.roles import IsONAAdmin, IsProfessional
 
+from . import review
 from .models import Job, Professional
+from .profile import payload as profile_payload
+from .review import ReviewError
 from .serializers import JobSerializer, ProfessionalAdminSerializer
+
+
+def _is_uuid(value) -> bool:
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return False
+    return True
 
 
 class ProfessionalAdminViewSet(viewsets.ModelViewSet):
@@ -31,7 +44,55 @@ class ProfessionalAdminViewSet(viewsets.ModelViewSet):
     filterset_fields = ('is_active', 'rate_type')
 
     def get_queryset(self):
-        return Professional.objects.select_related('user')
+        qs = Professional.objects.select_related('user', 'id_seen_by')
+        params = self.request.query_params
+        if params.get('review') == 'waiting':
+            qs = qs.filter(submitted_at__isnull=False, user__approved_at__isnull=True)
+        if params.get('unlinked') == '1':
+            qs = qs.filter(user__isnull=True)
+        return qs
+
+    def _decide(self, fn, *args):
+        """Run one review step on this record and answer with the record as it now is."""
+        pro = self.get_object()
+        try:
+            fn(pro, *args, by=self.request.user, request=self.request)
+        except ReviewError as err:
+            return Response({'detail': err.detail}, status=err.code)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    @action(detail=True, methods=['get'])
+    def profile(self, request, pk=None):
+        """The profile as the professional built it, with the customer preview."""
+        pro = self.get_object()
+        return Response(profile_payload(pro, pro.user))
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        return self._decide(review.approve)
+
+    @action(detail=True, methods=['post'], url_path='not-yet')
+    def not_yet(self, request, pk=None):
+        return self._decide(review.not_yet, request.data.get('note', ''))
+
+    @action(detail=True, methods=['post', 'delete'], url_path='id-seen')
+    def id_seen(self, request, pk=None):
+        return self._decide(review.set_id_seen, request.method == 'POST')
+
+    @action(detail=True, methods=['post'])
+    def merge(self, request, pk=None):
+        """POST {into: <record id>}: move this record's login and profile onto that ONA record."""
+        into = Professional.objects.filter(pk=request.data.get('into')).first() \
+            if _is_uuid(request.data.get('into')) else None
+        if into is None:
+            return Response({'detail': 'Pick the ONA record to merge into.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        pro = self.get_object()
+        try:
+            review.merge(pro, into, by=request.user, request=request)
+        except ReviewError as err:
+            return Response({'detail': err.detail}, status=err.code)
+        return Response(self.get_serializer(Professional.objects.get(pk=into.pk)).data)
 
     def perform_create(self, serializer):
         pro = serializer.save()
@@ -157,5 +218,6 @@ class ProMeView(APIView):
         return Response({
             'has_record': pro is not None,
             'stage_name': pro.stage_name if pro else '',
+            'submitted': bool(pro and pro.submitted_at),
             'approved': request.user.is_approved,
         })

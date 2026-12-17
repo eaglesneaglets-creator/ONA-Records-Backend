@@ -1,0 +1,9 @@
+{% autoescape off %}Hello {{ name }},
+
+ONA Records has approved your professional profile. ONA can now put you
+forward for work. Changes you make to your profile show straight away.
+
+See your profile:
+{{ link }}
+
+ONA Records{% endautoescape %}

@@ -235,5 +235,15 @@ def pro_invited(user, link: str) -> Email:
                     'account_rows': [('Your sign-in email', user.email)]})
 
 
+def pro_approved(user, link: str) -> Email:
+    return _render('pro_approved', 'ONA Records has approved your profile',
+                   {'name': _name(user), 'link': link})
+
+
+def pro_not_yet(user, note: str, link: str) -> Email:
+    return _render('pro_not_yet', 'Your ONA profile needs a change',
+                   {'name': _name(user), 'link': link, 'note': note})
+
+
 def password_reset(user, link: str) -> Email:
     return _render('password_reset', 'Reset your password', {'name': _name(user), 'link': link})

@@ -34,6 +34,8 @@ class Kind(models.TextChoices):
     PASSWORD_RESET = 'password_reset', 'Password reset'
     STAFF_INVITED = 'staff_invited', 'Added to the ONA staff console'
     PRO_INVITED = 'pro_invited', 'Invited as a professional'
+    PRO_APPROVED = 'pro_approved', 'Professional profile approved'
+    PRO_NOT_YET = 'pro_not_yet', 'Professional profile sent back'
 
 
 class Channel(models.TextChoices):

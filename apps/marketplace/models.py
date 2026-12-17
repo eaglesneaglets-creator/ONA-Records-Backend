@@ -68,6 +68,21 @@ class Professional(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     is_active = models.BooleanField(default=True, db_index=True,
                                     help_text='Off = not offered for new assignments.')
 
+    # v0.2 profile, written by the professional (apps/marketplace/profile.py).
+    bio = models.TextField(blank=True, max_length=600)
+    languages = models.JSONField(default=list, blank=True, help_text='List of strings.')
+    photo_key = models.CharField(max_length=300, blank=True,
+                                 help_text='Bucket key of the profile photo (WebP).')
+    submitted_at = models.DateTimeField(null=True, blank=True,
+                                        help_text='Sent to ONA for review; cleared by "Not yet".')
+    review_note = models.CharField(max_length=500, blank=True,
+                                   help_text='Why ONA said "Not yet". Shown to them until they send it again.')
+    # Staff only. Approval does not need it (decided 2026-12-16): a separate,
+    # optional mark that someone at the studio checked their ID in person.
+    id_seen_at = models.DateTimeField(null=True, blank=True)
+    id_seen_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='+')
+
     objects = SoftDeleteManager.from_queryset(ProfessionalQuerySet)()
     all_objects = AllObjectsManager()
 
@@ -100,6 +115,33 @@ class Professional(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
 
 # At most this many skills per record; kept next to the field it guards.
 MAX_SKILLS = 20
+MAX_LANGUAGES = 10
+MAX_PORTFOLIO = 12
+
+
+class PortfolioItem(UUIDPrimaryKeyMixin, TimestampMixin):
+    """
+    One example of a professional's work: an uploaded photo, or a link to audio or
+    video where it already plays (YouTube, SoundCloud, ...). ONA hosts no audio or
+    video in v0.2; links cost nothing and play where the audience already is.
+    """
+
+    class Kind(models.TextChoices):
+        IMAGE = 'image', 'Photo'
+        LINK = 'link', 'Link'
+
+    professional = models.ForeignKey(Professional, on_delete=models.CASCADE,
+                                     related_name='portfolio')
+    kind = models.CharField(max_length=5, choices=Kind.choices)
+    title = models.CharField(max_length=120)
+    url = models.URLField(blank=True, help_text='For links: where the work plays.')
+    image_key = models.CharField(max_length=300, blank=True, help_text='For photos: bucket key.')
+
+    class Meta:
+        ordering = ('created_at',)
+
+    def __str__(self) -> str:
+        return self.title
 
 
 # ---------------------------------------------------------------------------

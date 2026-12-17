@@ -1,0 +1,11 @@
+{% autoescape off %}Hello {{ name }},
+
+ONA Records looked at your professional profile and needs a change before
+approving it:
+
+{{ note }}
+
+Update your profile and send it again:
+{{ link }}
+
+ONA Records{% endautoescape %}
